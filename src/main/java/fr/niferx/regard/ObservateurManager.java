@@ -9,10 +9,17 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
-import org.bukkit.entity.BlockDisplay;
-import org.bukkit.entity.Display;
+import org.bukkit.Color;
+import org.bukkit.Material;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -20,6 +27,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Team;
+import org.bukkit.util.EulerAngle;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
@@ -38,8 +46,11 @@ import java.util.logging.Level;
  */
 final class ObservateurManager {
 
-    /** Eyes sit on the bone head, in blocks, before scale. */
-    private static final double EYE_HEIGHT = 2.35;
+    private static final EulerAngle COCKED_HEAD = new EulerAngle(0, 0, Math.toRadians(-18));
+    private static final EulerAngle LEFT_ARM = new EulerAngle(Math.toRadians(-8), 0, Math.toRadians(-28));
+    private static final EulerAngle RIGHT_ARM = new EulerAngle(Math.toRadians(-22), 0, Math.toRadians(12));
+    private static final EulerAngle BODY = new EulerAngle(Math.toRadians(4), Math.toRadians(8), 0);
+    private static final Color LEATHER = Color.fromRGB(24, 6, 8);
 
     private static final String OLD_TEAM = "regard_hide";
 
@@ -277,36 +288,21 @@ final class ObservateurManager {
             return false;
         }
         float yaw = (float) Gaze.yawDegrees(target.getX() - spot.getX(), target.getZ() - spot.getZ());
-        List<BlockDisplay> spawned = new ArrayList<>();
+        ArmorStand figure;
         try {
-            for (int index = 0; index < Silhouette.count(); index++) {
-                int piece = index;
-                spawned.add(world.spawn(spot, BlockDisplay.class, display ->
-                        Silhouette.configure(display, piece, yaw, config.scale, false)));
-            }
+            figure = world.spawn(spot, ArmorStand.class, stand -> dress(stand, yaw));
         } catch (RuntimeException ex) {
-            for (BlockDisplay display : spawned) {
-                display.remove();
-            }
             plugin.getLogger().log(Level.WARNING, "Échec de l'apparition de l'observateur.", ex);
             return false;
         }
-        BlockDisplay figure = spawned.get(0);
         if (!figure.isValid()) {
-            for (BlockDisplay display : spawned) {
-                display.remove();
-            }
             return false;
         }
 
         int span = config.lifetimeSecondsMax - config.lifetimeSecondsMin;
         int lifetime = (config.lifetimeSecondsMin + (span > 0 ? random.nextInt(span + 1) : 0)) * 20;
-        List<UUID> parts = new ArrayList<>();
-        for (BlockDisplay display : spawned) {
-            mark(display);
-            tracked.add(display.getUniqueId());
-            parts.add(display.getUniqueId());
-        }
+        mark(figure);
+        tracked.add(figure.getUniqueId());
         Haunt haunt = new Haunt(
                 figure.getUniqueId(),
                 target.getUniqueId(),
@@ -315,7 +311,7 @@ final class ObservateurManager {
                 figure.getZ(),
                 lifetime,
                 forced,
-                List.copyOf(parts)
+                List.of(figure.getUniqueId())
         );
         haunts.add(haunt);
 
@@ -363,7 +359,7 @@ final class ObservateurManager {
 
     private boolean tickOne(Haunt haunt) {
         Entity raw = Bukkit.getEntity(haunt.entityId);
-        if (!(raw instanceof BlockDisplay enderman) || !enderman.isValid()) {
+        if (!(raw instanceof ArmorStand enderman) || !enderman.isValid()) {
             haunt.age++;
             if (haunt.age > haunt.lifetimeTicks + 100) {
                 removeParts(haunt);
@@ -437,8 +433,9 @@ final class ObservateurManager {
         return true;
     }
 
-    private boolean startScream(Haunt haunt, BlockDisplay enderman, Player target, boolean fromGaze) {
-        Silhouette.scream(haunt.parts, config.scale);
+    private boolean startScream(Haunt haunt, ArmorStand enderman, Player target, boolean fromGaze) {
+        enderman.setLeftArmPose(new EulerAngle(Math.toRadians(-140), 0, Math.toRadians(-24)));
+        enderman.setRightArmPose(new EulerAngle(Math.toRadians(-125), 0, Math.toRadians(36)));
         play(enderman, target, Sound.ENTITY_ENDERMAN_SCREAM, 0.9f);
         agitate(enderman);
         if (fromGaze && config.seenActionBar != null) {
@@ -453,7 +450,7 @@ final class ObservateurManager {
         return true;
     }
 
-    private void scare(Haunt haunt, BlockDisplay enderman, Player target, String reason) {
+    private void scare(Haunt haunt, ArmorStand enderman, Player target, String reason) {
         Location eye = eyesOf(enderman);
         World world = enderman.getWorld();
         world.spawnParticle(Particle.REVERSE_PORTAL, eye, 28, 0.35, 0.55, 0.35, 0.08);
@@ -464,12 +461,12 @@ final class ObservateurManager {
         removeQuiet(haunt, enderman, reason);
     }
 
-    private boolean dismiss(Haunt haunt, BlockDisplay enderman, String reason) {
+    private boolean dismiss(Haunt haunt, ArmorStand enderman, String reason) {
         removeQuiet(haunt, enderman, reason);
         return false;
     }
 
-    private void removeQuiet(Haunt haunt, BlockDisplay enderman, String reason) {
+    private void removeQuiet(Haunt haunt, ArmorStand enderman, String reason) {
         remember(haunt.targetId);
         removeParts(haunt);
         if (config.logSpawns) {
@@ -477,20 +474,92 @@ final class ObservateurManager {
         }
     }
 
-    private void face(BlockDisplay enderman, Player target, Haunt haunt) {
+    private void face(ArmorStand enderman, Player target, Haunt haunt) {
         float yaw = (float) Gaze.yawDegrees(target.getX() - enderman.getX(), target.getZ() - enderman.getZ());
         if (haunt.screamLeft > 0) {
             yaw += (float) Math.sin(haunt.age * 1.7) * 8.0f;
         }
-        for (UUID id : haunt.parts) {
-            Entity entity = Bukkit.getEntity(id);
-            if (entity instanceof Display display) {
-                display.setRotation(yaw, 0.0f);
-            }
+        enderman.setRotation(yaw, 0.0f);
+        enderman.setBodyYaw(yaw);
+        double pitch = lookPitch(enderman, target);
+        double roll = COCKED_HEAD.getZ();
+        if (haunt.screamLeft > 0) {
+            pitch += 0.55;
+            roll = Math.toRadians(-34);
+        }
+        enderman.setHeadPose(new EulerAngle(pitch, 0, roll));
+    }
+
+    private void dress(ArmorStand stand, float yaw) {
+        mark(stand);
+        stand.setInvisible(true);
+        stand.setArms(true);
+        stand.setBasePlate(false);
+        stand.setSmall(false);
+        stand.setMarker(true);
+        stand.setGravity(false);
+        stand.setAI(false);
+        stand.setSilent(true);
+        stand.setInvulnerable(true);
+        stand.setCollidable(false);
+        stand.setPersistent(true);
+        stand.setRemoveWhenFarAway(false);
+        stand.setCustomNameVisible(false);
+        stand.setCanPickupItems(false);
+        stand.setBodyPose(BODY);
+        stand.setLeftArmPose(LEFT_ARM);
+        stand.setRightArmPose(RIGHT_ARM);
+        stand.setHeadPose(COCKED_HEAD);
+        stand.setRotation(yaw, 0.0f);
+        stand.setBodyYaw(yaw);
+        stand.addDisabledSlots(
+                EquipmentSlot.HEAD,
+                EquipmentSlot.CHEST,
+                EquipmentSlot.LEGS,
+                EquipmentSlot.FEET,
+                EquipmentSlot.HAND,
+                EquipmentSlot.OFF_HAND
+        );
+
+        EntityEquipment equipment = stand.getEquipment();
+        equipment.setHelmet(ItemStack.of(Material.WITHER_SKELETON_SKULL));
+        equipment.setChestplate(leather(Material.LEATHER_CHESTPLATE));
+        equipment.setLeggings(leather(Material.LEATHER_LEGGINGS));
+        equipment.setBoots(leather(Material.LEATHER_BOOTS));
+        for (EquipmentSlot slot : List.of(
+                EquipmentSlot.HEAD,
+                EquipmentSlot.CHEST,
+                EquipmentSlot.LEGS,
+                EquipmentSlot.FEET,
+                EquipmentSlot.HAND,
+                EquipmentSlot.OFF_HAND
+        )) {
+            equipment.setDropChance(slot, 0.0f);
+        }
+
+        AttributeInstance scale = stand.getAttribute(Attribute.SCALE);
+        if (scale != null) {
+            scale.setBaseValue(config.scale);
         }
     }
 
-    private void hold(BlockDisplay enderman, Haunt haunt) {
+    private static ItemStack leather(Material material) {
+        ItemStack item = ItemStack.of(material);
+        item.editMeta(LeatherArmorMeta.class, meta -> meta.setColor(LEATHER));
+        return item;
+    }
+
+    private static double lookPitch(ArmorStand stand, Player target) {
+        Location from = stand.getEyeLocation();
+        Location to = target.getEyeLocation();
+        double dx = to.getX() - from.getX();
+        double dy = to.getY() - from.getY();
+        double dz = to.getZ() - from.getZ();
+        double horizontal = Math.sqrt(dx * dx + dz * dz);
+        return -Math.atan2(dy, Math.max(0.001, horizontal));
+    }
+
+    private void hold(ArmorStand enderman, Haunt haunt) {
         double dx = enderman.getX() - haunt.anchorX;
         double dz = enderman.getZ() - haunt.anchorZ;
         if (dx * dx + dz * dz <= 0.04) {
@@ -515,24 +584,24 @@ final class ObservateurManager {
         }
     }
 
-    private void agitate(BlockDisplay enderman) {
+    private void agitate(ArmorStand enderman) {
         Location eye = eyesOf(enderman);
         enderman.getWorld().spawnParticle(Particle.SOUL, eye, 4, 0.25, 0.35, 0.25, 0.01);
         enderman.getWorld().spawnParticle(Particle.LARGE_SMOKE, eye, 3, 0.2, 0.3, 0.2, 0.01);
     }
 
-    private void puff(BlockDisplay enderman) {
+    private void puff(ArmorStand enderman) {
         enderman.getWorld().spawnParticle(Particle.LARGE_SMOKE, eyesOf(enderman), 8, 0.2, 0.4, 0.2, 0.01);
     }
 
-    private void play(BlockDisplay enderman, Player target, Sound sound, float pitch) {
+    private void play(ArmorStand enderman, Player target, Sound sound, float pitch) {
         Location at = eyesOf(enderman);
         double distance = at.distance(target.getLocation());
         float volume = (float) Math.max(0.8, Math.min(4.0, distance / 14.0));
         enderman.getWorld().playSound(at, sound, SoundCategory.HOSTILE, volume, pitch);
     }
 
-    private boolean lookingAt(Player player, BlockDisplay enderman) {
+    private boolean lookingAt(Player player, ArmorStand enderman) {
         Location eyes = player.getEyeLocation();
         Vector look = eyes.getDirection();
         Location mobEyes = eyesOf(enderman);
@@ -544,8 +613,8 @@ final class ObservateurManager {
         );
     }
 
-    private Location eyesOf(BlockDisplay figure) {
-        return figure.getLocation().add(0.0, EYE_HEIGHT * config.scale, 0.0);
+    private Location eyesOf(ArmorStand figure) {
+        return figure.getEyeLocation();
     }
 
     private boolean eligible(Player player) {

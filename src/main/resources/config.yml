@@ -45,8 +45,8 @@ scream-ticks: 10
 lifetime-seconds-min: 18
 lifetime-seconds-max: 45
 
-# Taille. 1.0 fait déjà près de trois blocs, tête penchée, un bras plus long.
-scale: 1.0
+# Taille. 1.0 est un humain. Un peu plus, la silhouette est fausse.
+scale: 1.15
 
 # Battement sourd, joué depuis l'endroit où il se tient.
 heartbeat: true

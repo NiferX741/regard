@@ -2,7 +2,7 @@
 
 Plugin Paper **26.3** pour un seul mob : l'observateur. Il choisit un joueur au hasard, apparaît loin de lui, hors de son champ de vision, et le fixe sans bouger. Il n'attaque pas et ne se téléporte pas.
 
-Ce n'est pas un Enderman, et aucun resource pack n'est nécessaire. La tête est un bloc d'os trop grand, penché, avec une bouche fendue. Le corps est maigre, en sculk, et un bras descend plus bas que l'autre. Un œil de magma brûle derrière le crâne. La nuit, le corps disparaît : seuls les yeux restent allumés. Quand il crie, la tête bascule et la bouche s'ouvre.
+Ce n'est pas un Enderman, et aucun resource pack n'est nécessaire. Le support en bois est invisible. On ne voit qu'un crâne de wither squelette, trop penché, sur une armure de cuir presque noire. Un bras tombe plus bas que l'autre. Il tourne la tête pour garder le joueur dans les orbites. Quand il crie, les bras se lèvent.
 
 ## Ce qu'il fait
 
@@ -28,7 +28,7 @@ Survie et aventure seulement. Les joueurs en créatif, en spectateur, ou avec la
 ./gradlew build
 ```
 
-Le premier lancement télécharge Gradle et un JDK 25. Le jar est `build/libs/regard-1.2.0.jar`.
+Le premier lancement télécharge Gradle et un JDK 25. Le jar est `build/libs/regard-1.3.0.jar`.
 
 Les tests couvrent le calcul du regard (yaw, cône, placement derrière le joueur) :
 
@@ -77,4 +77,4 @@ Tout est dans `plugins/Regard/config.yml`. Les textes utilisent [MiniMessage](ht
 
 `worlds` vide signifie tous les mondes. `night-only: true` le réserve à la nuit, à l'orage, au Nether et à l'End.
 
-`scale: 1.0` est la taille prévue. Au-dessus de 1.1, la tête peut traverser un plafond bas.
+`scale: 1.15` le rend un peu plus grand qu'un joueur.

@@ -140,7 +140,7 @@ final class RegardConfig {
                 Math.max(0, config.getInt("scream-ticks", 10)),
                 lifeMin,
                 lifeMax,
-                Math.max(0.5, Math.min(4.0, config.getDouble("scale", 1.0))),
+                Math.max(0.5, Math.min(4.0, config.getDouble("scale", 1.15))),
                 config.getBoolean("heartbeat", true),
                 Math.max(0, config.getInt("player-cooldown-seconds", 180)),
                 text(plugin, config.getString("spawn-actionbar", "")),
