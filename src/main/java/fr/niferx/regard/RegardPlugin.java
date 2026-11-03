@@ -6,12 +6,15 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class RegardPlugin extends JavaPlugin {
 
     private ObservateurManager observateur;
+    private ApparencePack apparence;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        apparence = new ApparencePack(this);
+        apparence.start();
         observateur = new ObservateurManager(this);
-        getServer().getPluginManager().registerEvents(new RegardListener(observateur), this);
+        getServer().getPluginManager().registerEvents(new RegardListener(this, observateur, apparence), this);
         observateur.sweepLoaded();
 
         PluginCommand command = getCommand("regard");
@@ -20,7 +23,7 @@ public final class RegardPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        RegardCommand executor = new RegardCommand(observateur);
+        RegardCommand executor = new RegardCommand(observateur, apparence);
         command.setExecutor(executor);
         command.setTabCompleter(executor);
 
@@ -32,6 +35,9 @@ public final class RegardPlugin extends JavaPlugin {
     public void onDisable() {
         if (observateur != null) {
             observateur.shutdown();
+        }
+        if (apparence != null) {
+            apparence.stop();
         }
     }
 }

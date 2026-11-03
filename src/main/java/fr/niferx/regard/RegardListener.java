@@ -1,9 +1,13 @@
 package fr.niferx.regard;
 
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -17,10 +21,41 @@ import org.bukkit.event.world.EntitiesLoadEvent;
 
 final class RegardListener implements Listener {
 
+    private final JavaPlugin plugin;
     private final ObservateurManager observateur;
+    private final ApparencePack apparence;
 
-    RegardListener(ObservateurManager observateur) {
+    RegardListener(JavaPlugin plugin, ObservateurManager observateur, ApparencePack apparence) {
+        this.plugin = plugin;
         this.observateur = observateur;
+        this.apparence = apparence;
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (plugin.isEnabled() && event.getPlayer().isOnline()) {
+                apparence.offer(event.getPlayer());
+            }
+        }, 40L);
+    }
+
+    @EventHandler
+    public void onPack(PlayerResourcePackStatusEvent event) {
+        if (event.getID() == null || !ApparencePack.PACK_ID.equals(event.getID())) {
+            return;
+        }
+        PlayerResourcePackStatusEvent.Status status = event.getStatus();
+        String name = event.getPlayer().getName();
+        switch (status) {
+            case SUCCESSFULLY_LOADED -> plugin.getLogger().info(name + " voit l'observateur.");
+            case DECLINED -> plugin.getLogger().warning(name + " a refusé le pack : l'observateur sera illisible.");
+            case FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD -> plugin.getLogger().warning(
+                    name + " n'a pas reçu le pack (" + status + "). Vérifie le port ou appearance.public-url."
+            );
+            default -> {
+            }
+        }
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)

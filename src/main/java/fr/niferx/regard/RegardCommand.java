@@ -15,12 +15,14 @@ import java.util.Locale;
 
 final class RegardCommand implements CommandExecutor, TabCompleter {
 
-    private static final List<String> VERBS = List.of("spawn", "clear", "status", "toggle", "reload");
+    private static final List<String> VERBS = List.of("spawn", "clear", "status", "toggle", "reload", "pack");
 
     private final ObservateurManager observateur;
+    private final ApparencePack apparence;
 
-    RegardCommand(ObservateurManager observateur) {
+    RegardCommand(ObservateurManager observateur, ApparencePack apparence) {
         this.observateur = observateur;
+        this.apparence = apparence;
     }
 
     @Override
@@ -41,8 +43,10 @@ final class RegardCommand implements CommandExecutor, TabCompleter {
             case "toggle" -> toggle(sender);
             case "reload" -> {
                 observateur.reload();
+                apparence.reload();
                 sender.sendMessage(line("Configuration rechargée.", NamedTextColor.GREEN));
             }
+            case "pack" -> pack(sender);
             default -> usage(sender);
         }
         return true;
@@ -64,6 +68,20 @@ final class RegardCommand implements CommandExecutor, TabCompleter {
             return startingWith(names, args[1]);
         }
         return List.of();
+    }
+
+    private void pack(CommandSender sender) {
+        if (sender instanceof Player player) {
+            String url = apparence.offer(player);
+            if (url == null) {
+                sender.sendMessage(line("Le pack n'est pas proposé. Regarde appearance dans la config.", NamedTextColor.RED));
+                return;
+            }
+            sender.sendMessage(line("Pack proposé.", NamedTextColor.GREEN));
+            return;
+        }
+        int sent = apparence.offerOnline();
+        sender.sendMessage(line("Pack proposé à " + sent + " joueur(s).", NamedTextColor.GREEN));
     }
 
     private void spawn(CommandSender sender, String[] args) {
@@ -175,7 +193,7 @@ final class RegardCommand implements CommandExecutor, TabCompleter {
     }
 
     private static void usage(CommandSender sender) {
-        sender.sendMessage(line("/regard spawn [joueur] · clear · status · toggle · reload", NamedTextColor.GRAY));
+        sender.sendMessage(line("/regard spawn [joueur] · clear · status · toggle · reload · pack", NamedTextColor.GRAY));
     }
 
     private static Component line(String message, NamedTextColor color) {

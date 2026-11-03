@@ -1,8 +1,6 @@
 package fr.niferx.regard;
 
-import io.papermc.paper.entity.LookAnchor;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.util.TriState;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -11,21 +9,21 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.entity.Enderman;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
-import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -38,12 +36,15 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 /**
- * One still Enderman per encounter. He does not walk, attack, or teleport.
+ * One still figure per encounter. He does not walk, attack, or teleport.
  * He turns to keep a random player in his eyes, and leaves if that stare is returned or someone gets close.
  */
 final class ObservateurManager {
 
-    private static final String TEAM_NAME = "regard_hide";
+    /** Eyes sit near the top of the custom model, in blocks, before scale. */
+    private static final double EYE_HEIGHT = 2.5;
+
+    private static final String OLD_TEAM = "regard_hide";
 
     private final JavaPlugin plugin;
     private final NamespacedKey markKey;
@@ -66,6 +67,7 @@ final class ObservateurManager {
     }
 
     void start() {
+        retireOldTeam();
         restartTasks();
         plugin.getLogger().info(
                 "Apparitions toutes les " + config.checkIntervalSeconds
@@ -80,22 +82,17 @@ final class ObservateurManager {
         cancelTasks();
         for (Haunt haunt : List.copyOf(haunts)) {
             Entity entity = Bukkit.getEntity(haunt.entityId);
-            tracked.remove(haunt.entityId);
             if (entity != null) {
-                entity.remove();
+                removeFigure(entity);
+            } else {
+                tracked.remove(haunt.entityId);
             }
         }
         haunts.clear();
-        Scoreboard scoreboard = scoreboard();
-        if (scoreboard != null) {
-            Team team = scoreboard.getTeam(TEAM_NAME);
-            if (team != null) {
-                team.unregister();
-            }
-        }
     }
 
     void reload() {
+        plugin.reloadConfig();
         this.config = RegardConfig.load(plugin);
         this.enabled = config.enabled;
         restartTasks();
@@ -153,9 +150,10 @@ final class ObservateurManager {
         int count = haunts.size();
         for (Haunt haunt : List.copyOf(haunts)) {
             Entity entity = Bukkit.getEntity(haunt.entityId);
-            tracked.remove(haunt.entityId);
             if (entity != null) {
-                entity.remove();
+                removeFigure(entity);
+            } else {
+                tracked.remove(haunt.entityId);
             }
         }
         haunts.clear();
@@ -167,7 +165,7 @@ final class ObservateurManager {
         for (Haunt haunt : haunts) {
             Entity entity = Bukkit.getEntity(haunt.entityId);
             Player target = Bukkit.getPlayer(haunt.targetId);
-            boolean loaded = entity instanceof Enderman;
+            boolean loaded = entity != null && entity.isValid();
             double mobX = loaded ? entity.getX() : haunt.anchorX;
             double mobY = loaded ? entity.getY() : 0.0;
             double mobZ = loaded ? entity.getZ() : haunt.anchorZ;
@@ -287,39 +285,40 @@ final class ObservateurManager {
         if (world == null) {
             return false;
         }
-        Enderman enderman;
+        ItemDisplay figure;
         try {
-            enderman = world.spawn(spot, Enderman.class, entity -> prepare(entity, target));
+            float yaw = (float) Gaze.yawDegrees(target.getX() - spot.getX(), target.getZ() - spot.getZ());
+            figure = world.spawn(spot, ItemDisplay.class, entity -> prepare(entity, yaw));
         } catch (RuntimeException ex) {
             plugin.getLogger().log(Level.WARNING, "Échec de l'apparition de l'observateur.", ex);
             return false;
         }
-        if (!enderman.isValid()) {
+        if (!figure.isValid()) {
             return false;
         }
 
         int span = config.lifetimeSecondsMax - config.lifetimeSecondsMin;
         int lifetime = (config.lifetimeSecondsMin + (span > 0 ? random.nextInt(span + 1) : 0)) * 20;
         Haunt haunt = new Haunt(
-                enderman.getUniqueId(),
+                figure.getUniqueId(),
                 target.getUniqueId(),
                 target.getName(),
-                enderman.getX(),
-                enderman.getZ(),
+                figure.getX(),
+                figure.getZ(),
                 lifetime,
                 forced
         );
-        tracked.add(enderman.getUniqueId());
+        tracked.add(figure.getUniqueId());
         haunts.add(haunt);
 
         if (config.logSpawns) {
             plugin.getLogger().info(
                     "L'observateur fixe " + target.getName()
-                            + " à " + Math.round(target.getLocation().distance(enderman.getLocation()))
+                            + " à " + Math.round(target.getLocation().distance(figure.getLocation()))
                             + " blocs (" + world.getName()
-                            + " " + enderman.getLocation().getBlockX()
-                            + " " + enderman.getLocation().getBlockY()
-                            + " " + enderman.getLocation().getBlockZ() + ")."
+                            + " " + figure.getLocation().getBlockX()
+                            + " " + figure.getLocation().getBlockY()
+                            + " " + figure.getLocation().getBlockZ() + ")."
             );
         }
         Component whisper = config.spawnActionBar;
@@ -334,39 +333,30 @@ final class ObservateurManager {
         return true;
     }
 
-    private void prepare(Enderman enderman, Player target) {
-        enderman.getPersistentDataContainer().set(markKey, PersistentDataType.BYTE, (byte) 1);
-        enderman.setAI(false);
-        enderman.setAware(false);
-        enderman.setSilent(true);
-        enderman.setInvulnerable(true);
-        enderman.setCollidable(false);
-        enderman.setGravity(true);
-        enderman.setPersistent(true);
-        enderman.setRemoveWhenFarAway(false);
-        enderman.setCanPickupItems(false);
-        enderman.setCarriedBlock(null);
-        enderman.setTarget(null);
-        enderman.setScreaming(false);
-        enderman.setHasBeenStaredAt(false);
-        enderman.setVisualFire(TriState.FALSE);
-        enderman.setDespawnInPeacefulOverride(TriState.FALSE);
-        enderman.setCustomNameVisible(false);
-        enderman.clearLootTable();
-
-        EntityEquipment equipment = enderman.getEquipment();
-        if (equipment != null) {
-            equipment.clear();
-        }
-        setAttribute(enderman, Attribute.SCALE, config.scale);
-        setAttribute(enderman, Attribute.MOVEMENT_SPEED, 0.0);
-        setAttribute(enderman, Attribute.KNOCKBACK_RESISTANCE, 1.0);
-        setAttribute(enderman, Attribute.EXPLOSION_KNOCKBACK_RESISTANCE, 1.0);
-
-        float yaw = (float) Gaze.yawDegrees(target.getX() - enderman.getX(), target.getZ() - enderman.getZ());
-        enderman.setRotation(yaw, 0.0f);
-        enderman.setBodyYaw(yaw);
-        hideName(enderman);
+    private void prepare(ItemDisplay figure, float yaw) {
+        mark(figure);
+        float scale = (float) config.scale;
+        figure.setItemStack(Apparence.item(Apparence.CALM));
+        figure.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
+        figure.setTransformation(new Transformation(
+                new Vector3f(0f, 0f, 0f),
+                new Quaternionf(),
+                new Vector3f(scale, scale, scale),
+                new Quaternionf()
+        ));
+        figure.setInterpolationDuration(4);
+        figure.setInterpolationDelay(0);
+        figure.setTeleportDuration(0);
+        figure.setBillboard(Display.Billboard.FIXED);
+        figure.setViewRange(2.5f);
+        figure.setShadowRadius(0.5f);
+        figure.setShadowStrength(0.85f);
+        figure.setBrightness(null);
+        figure.setGravity(false);
+        figure.setInvulnerable(true);
+        figure.setSilent(true);
+        figure.setPersistent(true);
+        figure.setRotation(yaw, 0.0f);
     }
 
     private void tick() {
@@ -391,7 +381,7 @@ final class ObservateurManager {
 
     private boolean tickOne(Haunt haunt) {
         Entity raw = Bukkit.getEntity(haunt.entityId);
-        if (!(raw instanceof Enderman enderman) || !enderman.isValid()) {
+        if (!(raw instanceof ItemDisplay enderman) || !enderman.isValid()) {
             haunt.age++;
             if (haunt.age > haunt.lifetimeTicks + 100) {
                 tracked.remove(haunt.entityId);
@@ -414,7 +404,7 @@ final class ObservateurManager {
 
         haunt.age++;
         double space = target.getLocation().distance(enderman.getLocation());
-        face(enderman, target);
+        face(enderman, target, haunt);
         hold(enderman, haunt);
 
         if (haunt.screamLeft > 0) {
@@ -465,9 +455,8 @@ final class ObservateurManager {
         return true;
     }
 
-    private boolean startScream(Haunt haunt, Enderman enderman, Player target, boolean fromGaze) {
-        enderman.setScreaming(true);
-        enderman.setHasBeenStaredAt(true);
+    private boolean startScream(Haunt haunt, ItemDisplay enderman, Player target, boolean fromGaze) {
+        enderman.setItemStack(Apparence.item(Apparence.SCREAM));
         play(enderman, target, Sound.ENTITY_ENDERMAN_SCREAM, 0.9f);
         agitate(enderman);
         if (fromGaze && config.seenActionBar != null) {
@@ -482,8 +471,8 @@ final class ObservateurManager {
         return true;
     }
 
-    private void scare(Haunt haunt, Enderman enderman, Player target, String reason) {
-        Location eye = enderman.getEyeLocation();
+    private void scare(Haunt haunt, ItemDisplay enderman, Player target, String reason) {
+        Location eye = eyesOf(enderman);
         World world = enderman.getWorld();
         world.spawnParticle(Particle.REVERSE_PORTAL, eye, 28, 0.35, 0.55, 0.35, 0.08);
         world.spawnParticle(Particle.LARGE_SMOKE, eye, 18, 0.3, 0.5, 0.3, 0.02);
@@ -493,45 +482,32 @@ final class ObservateurManager {
         removeQuiet(haunt, enderman, reason);
     }
 
-    private boolean dismiss(Haunt haunt, Enderman enderman, String reason) {
+    private boolean dismiss(Haunt haunt, ItemDisplay enderman, String reason) {
         removeQuiet(haunt, enderman, reason);
         return false;
     }
 
-    private void removeQuiet(Haunt haunt, Enderman enderman, String reason) {
-        tracked.remove(haunt.entityId);
+    private void removeQuiet(Haunt haunt, ItemDisplay enderman, String reason) {
         remember(haunt.targetId);
-        if (enderman.isValid()) {
-            enderman.remove();
-        }
+        removeFigure(enderman);
         if (config.logSpawns) {
             plugin.getLogger().info("L'observateur lâche " + haunt.targetName + " (" + reason + ").");
         }
     }
 
-    private void face(Enderman enderman, Player target) {
-        Location eye = target.getEyeLocation();
-        float yaw = (float) Gaze.yawDegrees(eye.getX() - enderman.getX(), eye.getZ() - enderman.getZ());
-        // NoAI keeps him planted. Rotation is applied by hand so the body and the head follow anyway.
+    private void face(ItemDisplay enderman, Player target, Haunt haunt) {
+        float yaw = (float) Gaze.yawDegrees(target.getX() - enderman.getX(), target.getZ() - enderman.getZ());
+        if (haunt.screamLeft > 0) {
+            yaw += (float) Math.sin(haunt.age * 1.7) * 8.0f;
+        }
+        enderman.setInterpolationDelay(0);
         enderman.setRotation(yaw, 0.0f);
-        enderman.setBodyYaw(yaw);
-        enderman.lookAt(eye.getX(), eye.getY(), eye.getZ(), LookAnchor.EYES);
     }
 
-    private void hold(Enderman enderman, Haunt haunt) {
-        if (enderman.isOnGround()) {
-            enderman.setVelocity(new Vector(0.0, 0.0, 0.0));
-        } else {
-            Vector velocity = enderman.getVelocity();
-            enderman.setVelocity(new Vector(0.0, Math.min(0.0, velocity.getY()), 0.0));
-        }
-        enderman.setFallDistance(0.0f);
-        enderman.setFireTicks(0);
-        enderman.setVisualFire(TriState.FALSE);
-
+    private void hold(ItemDisplay enderman, Haunt haunt) {
         double dx = enderman.getX() - haunt.anchorX;
         double dz = enderman.getZ() - haunt.anchorZ;
-        if (dx * dx + dz * dz <= 0.25) {
+        if (dx * dx + dz * dz <= 0.04) {
             return;
         }
         Location back = enderman.getLocation();
@@ -547,33 +523,37 @@ final class ObservateurManager {
         }
     }
 
-    private void agitate(Enderman enderman) {
-        Location eye = enderman.getEyeLocation();
+    private void agitate(ItemDisplay enderman) {
+        Location eye = eyesOf(enderman);
         enderman.getWorld().spawnParticle(Particle.SOUL, eye, 4, 0.25, 0.35, 0.25, 0.01);
         enderman.getWorld().spawnParticle(Particle.LARGE_SMOKE, eye, 3, 0.2, 0.3, 0.2, 0.01);
     }
 
-    private void puff(Enderman enderman) {
-        enderman.getWorld().spawnParticle(Particle.LARGE_SMOKE, enderman.getEyeLocation(), 8, 0.2, 0.4, 0.2, 0.01);
+    private void puff(ItemDisplay enderman) {
+        enderman.getWorld().spawnParticle(Particle.LARGE_SMOKE, eyesOf(enderman), 8, 0.2, 0.4, 0.2, 0.01);
     }
 
-    private void play(Enderman enderman, Player target, Sound sound, float pitch) {
-        Location at = enderman.getEyeLocation();
+    private void play(ItemDisplay enderman, Player target, Sound sound, float pitch) {
+        Location at = eyesOf(enderman);
         double distance = at.distance(target.getLocation());
         float volume = (float) Math.max(0.8, Math.min(4.0, distance / 14.0));
         enderman.getWorld().playSound(at, sound, SoundCategory.HOSTILE, volume, pitch);
     }
 
-    private boolean lookingAt(Player player, Enderman enderman) {
+    private boolean lookingAt(Player player, ItemDisplay enderman) {
         Location eyes = player.getEyeLocation();
         Vector look = eyes.getDirection();
-        Location mobEyes = enderman.getEyeLocation();
+        Location mobEyes = eyesOf(enderman);
         return Gaze.isLookingAt(
                 look.getX(), look.getY(), look.getZ(),
                 eyes.getX(), eyes.getY(), eyes.getZ(),
                 mobEyes.getX(), mobEyes.getY(), mobEyes.getZ(),
                 config.lookConeDegrees
         );
+    }
+
+    private Location eyesOf(ItemDisplay figure) {
+        return figure.getLocation().add(0.0, EYE_HEIGHT * config.scale, 0.0);
     }
 
     private boolean eligible(Player player) {
@@ -631,8 +611,33 @@ final class ObservateurManager {
         if (tracked.contains(entity.getUniqueId()) || !isMarked(entity)) {
             return false;
         }
-        entity.remove();
+        removeFigure(entity);
         return true;
+    }
+
+    private void mark(Entity entity) {
+        entity.getPersistentDataContainer().set(markKey, PersistentDataType.BYTE, (byte) 1);
+    }
+
+    private void removeFigure(Entity entity) {
+        for (Entity passenger : List.copyOf(entity.getPassengers())) {
+            tracked.remove(passenger.getUniqueId());
+            passenger.remove();
+        }
+        tracked.remove(entity.getUniqueId());
+        if (entity.isValid()) {
+            entity.remove();
+        }
+    }
+
+    private void retireOldTeam() {
+        if (Bukkit.getScoreboardManager() == null) {
+            return;
+        }
+        Team team = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(OLD_TEAM);
+        if (team != null) {
+            team.unregister();
+        }
     }
 
     private boolean isMarked(Entity entity) {
@@ -648,34 +653,6 @@ final class ObservateurManager {
             plugin.getLogger().info("Un observateur orphelin a été retiré.");
         } else {
             plugin.getLogger().info(removed + " observateurs orphelins ont été retirés.");
-        }
-    }
-
-    private void hideName(Enderman enderman) {
-        Scoreboard scoreboard = scoreboard();
-        if (scoreboard == null) {
-            return;
-        }
-        Team team = scoreboard.getTeam(TEAM_NAME);
-        if (team == null) {
-            team = scoreboard.registerNewTeam(TEAM_NAME);
-            team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
-            team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
-        }
-        team.addEntity(enderman);
-    }
-
-    private Scoreboard scoreboard() {
-        if (Bukkit.getScoreboardManager() == null) {
-            return null;
-        }
-        return Bukkit.getScoreboardManager().getMainScoreboard();
-    }
-
-    private static void setAttribute(Enderman enderman, Attribute attribute, double value) {
-        AttributeInstance instance = enderman.getAttribute(attribute);
-        if (instance != null) {
-            instance.setBaseValue(value);
         }
     }
 

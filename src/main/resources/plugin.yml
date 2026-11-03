@@ -8,7 +8,7 @@ load: POSTWORLD
 commands:
   regard:
     description: Invoque, renvoie ou inspecte l'observateur.
-    usage: /regard <spawn|clear|status|toggle|reload> [joueur]
+    usage: /regard <spawn|clear|status|toggle|reload|pack> [joueur]
     permission: regard.admin
     permission-message: Vous ne pouvez pas faire ça.
 permissions:
