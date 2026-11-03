@@ -72,16 +72,11 @@ final class RegardCommand implements CommandExecutor, TabCompleter {
 
     private void pack(CommandSender sender) {
         if (sender instanceof Player player) {
-            String url = apparence.offer(player);
-            if (url == null) {
-                sender.sendMessage(line("Le pack n'est pas proposé. Regarde appearance dans la config.", NamedTextColor.RED));
-                return;
-            }
-            sender.sendMessage(line("Pack proposé.", NamedTextColor.GREEN));
-            return;
+            apparence.withdraw(player);
+        } else {
+            apparence.withdrawOnline();
         }
-        int sent = apparence.offerOnline();
-        sender.sendMessage(line("Pack proposé à " + sent + " joueur(s).", NamedTextColor.GREEN));
+        sender.sendMessage(line("Le pack bloqué a été retiré. L'observateur n'en a plus besoin.", NamedTextColor.GREEN));
     }
 
     private void spawn(CommandSender sender, String[] args) {

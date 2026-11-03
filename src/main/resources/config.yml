@@ -45,21 +45,8 @@ scream-ticks: 10
 lifetime-seconds-min: 18
 lifetime-seconds-max: 45
 
-# Taille du modèle. 1.0 fait déjà près de trois blocs, tête penchée.
+# Taille. 1.0 fait déjà près de trois blocs, tête penchée, un bras plus long.
 scale: 1.0
-
-# Le modèle (chair pâle, bras inégaux, second visage derrière le crâne,
-# yeux seuls allumés) est dans un resource pack. Le plugin le sert
-# et le propose à la connexion.
-appearance:
-  enabled: true
-  port: 8167
-  # URL complète si les joueurs ne peuvent pas joindre le port ci-dessus
-  # via l'adresse qu'ils utilisent pour le serveur.
-  # Exemple : "http://127.0.0.1:8167/regard.zip"
-  public-url: ""
-  required: false
-  prompt: "<dark_gray>Accepte le pack pour le voir tel qu'il est."
 
 # Battement sourd, joué depuis l'endroit où il se tient.
 heartbeat: true

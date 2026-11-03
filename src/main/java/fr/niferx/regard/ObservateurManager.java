@@ -9,9 +9,9 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.persistence.PersistentDataType;
@@ -20,10 +20,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Team;
-import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,8 +38,8 @@ import java.util.logging.Level;
  */
 final class ObservateurManager {
 
-    /** Eyes sit near the top of the custom model, in blocks, before scale. */
-    private static final double EYE_HEIGHT = 2.5;
+    /** Eyes sit on the bone head, in blocks, before scale. */
+    private static final double EYE_HEIGHT = 2.35;
 
     private static final String OLD_TEAM = "regard_hide";
 
@@ -81,12 +78,7 @@ final class ObservateurManager {
     void shutdown() {
         cancelTasks();
         for (Haunt haunt : List.copyOf(haunts)) {
-            Entity entity = Bukkit.getEntity(haunt.entityId);
-            if (entity != null) {
-                removeFigure(entity);
-            } else {
-                tracked.remove(haunt.entityId);
-            }
+            removeParts(haunt);
         }
         haunts.clear();
     }
@@ -120,8 +112,12 @@ final class ObservateurManager {
     }
 
     void forget(UUID entityId) {
-        tracked.remove(entityId);
-        haunts.removeIf(haunt -> haunt.entityId.equals(entityId));
+        for (Haunt haunt : List.copyOf(haunts)) {
+            if (haunt.entityId.equals(entityId) || haunt.parts.contains(entityId)) {
+                removeParts(haunt);
+                haunts.remove(haunt);
+            }
+        }
     }
 
     void sweepLoaded() {
@@ -149,12 +145,7 @@ final class ObservateurManager {
     int clear() {
         int count = haunts.size();
         for (Haunt haunt : List.copyOf(haunts)) {
-            Entity entity = Bukkit.getEntity(haunt.entityId);
-            if (entity != null) {
-                removeFigure(entity);
-            } else {
-                tracked.remove(haunt.entityId);
-            }
+            removeParts(haunt);
         }
         haunts.clear();
         return count;
@@ -285,20 +276,37 @@ final class ObservateurManager {
         if (world == null) {
             return false;
         }
-        ItemDisplay figure;
+        float yaw = (float) Gaze.yawDegrees(target.getX() - spot.getX(), target.getZ() - spot.getZ());
+        List<BlockDisplay> spawned = new ArrayList<>();
         try {
-            float yaw = (float) Gaze.yawDegrees(target.getX() - spot.getX(), target.getZ() - spot.getZ());
-            figure = world.spawn(spot, ItemDisplay.class, entity -> prepare(entity, yaw));
+            for (int index = 0; index < Silhouette.count(); index++) {
+                int piece = index;
+                spawned.add(world.spawn(spot, BlockDisplay.class, display ->
+                        Silhouette.configure(display, piece, yaw, config.scale, false)));
+            }
         } catch (RuntimeException ex) {
+            for (BlockDisplay display : spawned) {
+                display.remove();
+            }
             plugin.getLogger().log(Level.WARNING, "Échec de l'apparition de l'observateur.", ex);
             return false;
         }
+        BlockDisplay figure = spawned.get(0);
         if (!figure.isValid()) {
+            for (BlockDisplay display : spawned) {
+                display.remove();
+            }
             return false;
         }
 
         int span = config.lifetimeSecondsMax - config.lifetimeSecondsMin;
         int lifetime = (config.lifetimeSecondsMin + (span > 0 ? random.nextInt(span + 1) : 0)) * 20;
+        List<UUID> parts = new ArrayList<>();
+        for (BlockDisplay display : spawned) {
+            mark(display);
+            tracked.add(display.getUniqueId());
+            parts.add(display.getUniqueId());
+        }
         Haunt haunt = new Haunt(
                 figure.getUniqueId(),
                 target.getUniqueId(),
@@ -306,9 +314,9 @@ final class ObservateurManager {
                 figure.getX(),
                 figure.getZ(),
                 lifetime,
-                forced
+                forced,
+                List.copyOf(parts)
         );
-        tracked.add(figure.getUniqueId());
         haunts.add(haunt);
 
         if (config.logSpawns) {
@@ -333,32 +341,6 @@ final class ObservateurManager {
         return true;
     }
 
-    private void prepare(ItemDisplay figure, float yaw) {
-        mark(figure);
-        float scale = (float) config.scale;
-        figure.setItemStack(Apparence.item(Apparence.CALM));
-        figure.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-        figure.setTransformation(new Transformation(
-                new Vector3f(0f, 0f, 0f),
-                new Quaternionf(),
-                new Vector3f(scale, scale, scale),
-                new Quaternionf()
-        ));
-        figure.setInterpolationDuration(4);
-        figure.setInterpolationDelay(0);
-        figure.setTeleportDuration(0);
-        figure.setBillboard(Display.Billboard.FIXED);
-        figure.setViewRange(2.5f);
-        figure.setShadowRadius(0.5f);
-        figure.setShadowStrength(0.85f);
-        figure.setBrightness(null);
-        figure.setGravity(false);
-        figure.setInvulnerable(true);
-        figure.setSilent(true);
-        figure.setPersistent(true);
-        figure.setRotation(yaw, 0.0f);
-    }
-
     private void tick() {
         if (haunts.isEmpty()) {
             return;
@@ -373,7 +355,7 @@ final class ObservateurManager {
                 }
             } catch (RuntimeException ex) {
                 plugin.getLogger().log(Level.WARNING, "Un observateur a planté.", ex);
-                tracked.remove(haunt.entityId);
+                removeParts(haunt);
                 haunts.remove(haunt);
             }
         }
@@ -381,10 +363,10 @@ final class ObservateurManager {
 
     private boolean tickOne(Haunt haunt) {
         Entity raw = Bukkit.getEntity(haunt.entityId);
-        if (!(raw instanceof ItemDisplay enderman) || !enderman.isValid()) {
+        if (!(raw instanceof BlockDisplay enderman) || !enderman.isValid()) {
             haunt.age++;
             if (haunt.age > haunt.lifetimeTicks + 100) {
-                tracked.remove(haunt.entityId);
+                removeParts(haunt);
                 remember(haunt.targetId);
                 return false;
             }
@@ -455,8 +437,8 @@ final class ObservateurManager {
         return true;
     }
 
-    private boolean startScream(Haunt haunt, ItemDisplay enderman, Player target, boolean fromGaze) {
-        enderman.setItemStack(Apparence.item(Apparence.SCREAM));
+    private boolean startScream(Haunt haunt, BlockDisplay enderman, Player target, boolean fromGaze) {
+        Silhouette.scream(haunt.parts, config.scale);
         play(enderman, target, Sound.ENTITY_ENDERMAN_SCREAM, 0.9f);
         agitate(enderman);
         if (fromGaze && config.seenActionBar != null) {
@@ -471,7 +453,7 @@ final class ObservateurManager {
         return true;
     }
 
-    private void scare(Haunt haunt, ItemDisplay enderman, Player target, String reason) {
+    private void scare(Haunt haunt, BlockDisplay enderman, Player target, String reason) {
         Location eye = eyesOf(enderman);
         World world = enderman.getWorld();
         world.spawnParticle(Particle.REVERSE_PORTAL, eye, 28, 0.35, 0.55, 0.35, 0.08);
@@ -482,65 +464,75 @@ final class ObservateurManager {
         removeQuiet(haunt, enderman, reason);
     }
 
-    private boolean dismiss(Haunt haunt, ItemDisplay enderman, String reason) {
+    private boolean dismiss(Haunt haunt, BlockDisplay enderman, String reason) {
         removeQuiet(haunt, enderman, reason);
         return false;
     }
 
-    private void removeQuiet(Haunt haunt, ItemDisplay enderman, String reason) {
+    private void removeQuiet(Haunt haunt, BlockDisplay enderman, String reason) {
         remember(haunt.targetId);
-        removeFigure(enderman);
+        removeParts(haunt);
         if (config.logSpawns) {
             plugin.getLogger().info("L'observateur lâche " + haunt.targetName + " (" + reason + ").");
         }
     }
 
-    private void face(ItemDisplay enderman, Player target, Haunt haunt) {
+    private void face(BlockDisplay enderman, Player target, Haunt haunt) {
         float yaw = (float) Gaze.yawDegrees(target.getX() - enderman.getX(), target.getZ() - enderman.getZ());
         if (haunt.screamLeft > 0) {
             yaw += (float) Math.sin(haunt.age * 1.7) * 8.0f;
         }
-        enderman.setInterpolationDelay(0);
-        enderman.setRotation(yaw, 0.0f);
+        for (UUID id : haunt.parts) {
+            Entity entity = Bukkit.getEntity(id);
+            if (entity instanceof Display display) {
+                display.setRotation(yaw, 0.0f);
+            }
+        }
     }
 
-    private void hold(ItemDisplay enderman, Haunt haunt) {
+    private void hold(BlockDisplay enderman, Haunt haunt) {
         double dx = enderman.getX() - haunt.anchorX;
         double dz = enderman.getZ() - haunt.anchorZ;
         if (dx * dx + dz * dz <= 0.04) {
             return;
         }
-        Location back = enderman.getLocation();
-        back.setX(haunt.anchorX);
-        back.setZ(haunt.anchorZ);
-        back.setYaw(enderman.getYaw());
-        back.setPitch(0.0f);
-        pluginTeleport = true;
-        try {
-            enderman.teleport(back);
-        } finally {
-            pluginTeleport = false;
+        for (UUID id : haunt.parts) {
+            Entity entity = Bukkit.getEntity(id);
+            if (entity == null) {
+                continue;
+            }
+            Location back = entity.getLocation();
+            back.setX(haunt.anchorX);
+            back.setZ(haunt.anchorZ);
+            back.setYaw(entity.getYaw());
+            back.setPitch(0.0f);
+            pluginTeleport = true;
+            try {
+                entity.teleport(back);
+            } finally {
+                pluginTeleport = false;
+            }
         }
     }
 
-    private void agitate(ItemDisplay enderman) {
+    private void agitate(BlockDisplay enderman) {
         Location eye = eyesOf(enderman);
         enderman.getWorld().spawnParticle(Particle.SOUL, eye, 4, 0.25, 0.35, 0.25, 0.01);
         enderman.getWorld().spawnParticle(Particle.LARGE_SMOKE, eye, 3, 0.2, 0.3, 0.2, 0.01);
     }
 
-    private void puff(ItemDisplay enderman) {
+    private void puff(BlockDisplay enderman) {
         enderman.getWorld().spawnParticle(Particle.LARGE_SMOKE, eyesOf(enderman), 8, 0.2, 0.4, 0.2, 0.01);
     }
 
-    private void play(ItemDisplay enderman, Player target, Sound sound, float pitch) {
+    private void play(BlockDisplay enderman, Player target, Sound sound, float pitch) {
         Location at = eyesOf(enderman);
         double distance = at.distance(target.getLocation());
         float volume = (float) Math.max(0.8, Math.min(4.0, distance / 14.0));
         enderman.getWorld().playSound(at, sound, SoundCategory.HOSTILE, volume, pitch);
     }
 
-    private boolean lookingAt(Player player, ItemDisplay enderman) {
+    private boolean lookingAt(Player player, BlockDisplay enderman) {
         Location eyes = player.getEyeLocation();
         Vector look = eyes.getDirection();
         Location mobEyes = eyesOf(enderman);
@@ -552,7 +544,7 @@ final class ObservateurManager {
         );
     }
 
-    private Location eyesOf(ItemDisplay figure) {
+    private Location eyesOf(BlockDisplay figure) {
         return figure.getLocation().add(0.0, EYE_HEIGHT * config.scale, 0.0);
     }
 
@@ -611,7 +603,7 @@ final class ObservateurManager {
         if (tracked.contains(entity.getUniqueId()) || !isMarked(entity)) {
             return false;
         }
-        removeFigure(entity);
+        entity.remove();
         return true;
     }
 
@@ -619,14 +611,13 @@ final class ObservateurManager {
         entity.getPersistentDataContainer().set(markKey, PersistentDataType.BYTE, (byte) 1);
     }
 
-    private void removeFigure(Entity entity) {
-        for (Entity passenger : List.copyOf(entity.getPassengers())) {
-            tracked.remove(passenger.getUniqueId());
-            passenger.remove();
-        }
-        tracked.remove(entity.getUniqueId());
-        if (entity.isValid()) {
-            entity.remove();
+    private void removeParts(Haunt haunt) {
+        for (UUID id : haunt.parts) {
+            tracked.remove(id);
+            Entity entity = Bukkit.getEntity(id);
+            if (entity != null) {
+                entity.remove();
+            }
         }
     }
 
@@ -686,6 +677,7 @@ final class ObservateurManager {
         final double anchorZ;
         final int lifetimeTicks;
         final boolean forced;
+        final List<UUID> parts;
         int age;
         int lookTicks;
         boolean starePlayed;
@@ -699,7 +691,8 @@ final class ObservateurManager {
                 double anchorX,
                 double anchorZ,
                 int lifetimeTicks,
-                boolean forced
+                boolean forced,
+                List<UUID> parts
         ) {
             this.entityId = entityId;
             this.targetId = targetId;
@@ -708,6 +701,7 @@ final class ObservateurManager {
             this.anchorZ = anchorZ;
             this.lifetimeTicks = lifetimeTicks;
             this.forced = forced;
+            this.parts = parts;
         }
     }
 }

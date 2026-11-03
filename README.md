@@ -2,9 +2,7 @@
 
 Plugin Paper **26.3** pour un seul mob : l'observateur. Il choisit un joueur au hasard, apparaît loin de lui, hors de son champ de vision, et le fixe sans bouger. Il n'attaque pas et ne se téléporte pas.
 
-Ce n'est pas un Enderman. Le modèle fait près de trois blocs, la tête est trop grande et penchée, un bras descend plus bas que l'autre, et un second visage est collé derrière le crâne. La nuit, le corps tombe dans le noir. Seuls les yeux restent allumés. Quand il crie, la bouche s'ouvre.
-
-Cette apparence est dans un resource pack. Le plugin le sert tout seul et le propose à la connexion. Sans le pack, la silhouette est illisible.
+Ce n'est pas un Enderman, et aucun resource pack n'est nécessaire. La tête est un bloc d'os trop grand, penché, avec une bouche fendue. Le corps est maigre, en sculk, et un bras descend plus bas que l'autre. Un œil de magma brûle derrière le crâne. La nuit, le corps disparaît : seuls les yeux restent allumés. Quand il crie, la tête bascule et la bouche s'ouvre.
 
 ## Ce qu'il fait
 
@@ -30,7 +28,7 @@ Survie et aventure seulement. Les joueurs en créatif, en spectateur, ou avec la
 ./gradlew build
 ```
 
-Le premier lancement télécharge Gradle et un JDK 25. Le jar est `build/libs/regard-1.1.0.jar`.
+Le premier lancement télécharge Gradle et un JDK 25. Le jar est `build/libs/regard-1.2.0.jar`.
 
 Les tests couvrent le calcul du regard (yaw, cône, placement derrière le joueur) :
 
@@ -40,9 +38,9 @@ Les tests couvrent le calcul du regard (yaw, cône, placement derrière le joueu
 
 ## Installer
 
-Copier le jar dans `plugins/` d'un serveur Paper 26.3, puis redémarrer. La config est créée dans `plugins/Regard/config.yml`. Le pack est écrit dans `plugins/Regard/regard.zip` et servi sur le port **8167**.
+Copier le jar dans `plugins/` d'un serveur Paper 26.3, puis redémarrer. Retire l'ancien jar s'il est encore dans le dossier. La config est créée dans `plugins/Regard/config.yml`.
 
-Le client le télécharge depuis la même adresse que celle utilisée pour rejoindre le serveur, avec ce port. En local, ça donne `http://127.0.0.1:8167/regard.zip`. Si les joueurs passent par un domaine, ouvre le port, ou mets l'URL complète dans `appearance.public-url`. `/regard pack` renvoie la demande. Le joueur doit accepter le pack une fois. `appearance.required: true` le rend obligatoire.
+La version qui envoyait un resource pack laissait une texture violette et noire quand le port 8167 n'était pas ouvert, et bloquait la connexion sur « Échec du téléchargement ». Ce n'est plus le cas. Au redémarrage, le pack coincé est retiré. `/regard pack` fait la même chose si l'écran rouge revient.
 
 Pour le voir tout de suite, en jeu, en op :
 
@@ -67,7 +65,7 @@ Permission `regard.admin` (op par défaut).
 | `/regard clear` | Le renvoie. |
 | `/regard toggle` | Met les apparitions naturelles en pause jusqu'au prochain reload. |
 | `/regard reload` | Relit `config.yml`. |
-| `/regard pack` | Renvoie la demande de resource pack. |
+| `/regard pack` | Retire le resource pack s'il est resté bloqué. |
 
 `regard.exempt` retire un joueur de la liste des cibles.
 
@@ -79,10 +77,4 @@ Tout est dans `plugins/Regard/config.yml`. Les textes utilisent [MiniMessage](ht
 
 `worlds` vide signifie tous les mondes. `night-only: true` le réserve à la nuit, à l'orage, au Nether et à l'End.
 
-`scale: 1.0` est la taille prévue du modèle. Au-dessus de 1.1, la tête peut traverser un plafond bas. `appearance.port` est le port HTTP du pack. Le fichier peut aussi être installé à la main depuis `plugins/Regard/regard.zip`.
-
-Pour refaire la texture et les deux modèles (calme, et cri) :
-
-```bash
-python3 tools/paint_observateur.py
-```
+`scale: 1.0` est la taille prévue. Au-dessus de 1.1, la tête peut traverser un plafond bas.

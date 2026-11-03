@@ -1,6 +1,5 @@
 package fr.niferx.regard;
 
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -33,11 +32,7 @@ final class RegardListener implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (plugin.isEnabled() && event.getPlayer().isOnline()) {
-                apparence.offer(event.getPlayer());
-            }
-        }, 40L);
+        apparence.withdraw(event.getPlayer());
     }
 
     @EventHandler
