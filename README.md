@@ -19,7 +19,7 @@ Survie et aventure seulement. Les joueurs en créatif, en spectateur, ou avec la
 
 ## Prérequis
 
-- Paper **26.3**
+- Paper **26.3 build 175** (le build du serveur)
 - Java **25** (le serveur comme la compilation)
 
 ## Compiler
