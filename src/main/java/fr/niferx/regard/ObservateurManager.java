@@ -526,16 +526,6 @@ final class ObservateurManager {
         equipment.setChestplate(leather(Material.LEATHER_CHESTPLATE));
         equipment.setLeggings(leather(Material.LEATHER_LEGGINGS));
         equipment.setBoots(leather(Material.LEATHER_BOOTS));
-        for (EquipmentSlot slot : List.of(
-                EquipmentSlot.HEAD,
-                EquipmentSlot.CHEST,
-                EquipmentSlot.LEGS,
-                EquipmentSlot.FEET,
-                EquipmentSlot.HAND,
-                EquipmentSlot.OFF_HAND
-        )) {
-            equipment.setDropChance(slot, 0.0f);
-        }
 
         AttributeInstance scale = stand.getAttribute(Attribute.SCALE);
         if (scale != null) {
