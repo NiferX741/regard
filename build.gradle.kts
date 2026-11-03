@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "fr.niferx"
-version = "1.3.1"
+version = "1.3.2"
 
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/") {
@@ -13,7 +13,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.238-stable")
+    compileOnly("io.papermc.paper:paper-api:26.3.build.175-stable")
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

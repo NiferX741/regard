@@ -28,7 +28,7 @@ Survie et aventure seulement. Les joueurs en créatif, en spectateur, ou avec la
 ./gradlew build
 ```
 
-Le premier lancement télécharge Gradle et un JDK 25. Le jar est `build/libs/regard-1.3.1.jar`.
+Le premier lancement télécharge Gradle et un JDK 25. Le jar est `build/libs/regard-1.3.2.jar`. Compilé pour Paper 26.3 build 175.
 
 Les tests couvrent le calcul du regard (yaw, cône, placement derrière le joueur) :
 
