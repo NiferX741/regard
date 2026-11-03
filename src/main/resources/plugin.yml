@@ -1,0 +1,20 @@
+name: Regard
+version: '${version}'
+main: fr.niferx.regard.RegardPlugin
+api-version: '26.3'
+description: Un observateur silencieux apparaît au loin et fixe un joueur choisi au hasard.
+authors: [NiferX]
+load: POSTWORLD
+commands:
+  regard:
+    description: Invoque, renvoie ou inspecte l'observateur.
+    usage: /regard <spawn|clear|status|toggle|reload> [joueur]
+    permission: regard.admin
+    permission-message: Vous ne pouvez pas faire ça.
+permissions:
+  regard.admin:
+    description: Contrôler l'observateur.
+    default: op
+  regard.exempt:
+    description: Ne jamais être choisi comme cible.
+    default: false

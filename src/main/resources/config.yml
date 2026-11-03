@@ -1,0 +1,66 @@
+# Regard — un observateur qui ne bouge pas, et qui fixe quelqu'un.
+# Il apparaît hors du champ de vision, assez loin pour qu'on le cherche.
+# Un coup d'œil ne suffit pas : il ne part que si on soutient son regard,
+# ou si on s'approche trop.
+
+enabled: true
+
+# Apparitions naturelles en pause si false. /regard spawn fonctionne quand même.
+# Un seul à la fois : le silence fait plus peur qu'une foule.
+max-active: 1
+
+# Une tentative toutes les N secondes. La plupart des tentatives ne donnent rien.
+check-interval-seconds: 45
+
+# Probabilité à chaque tentative, selon le monde de la cible.
+# La nuit, l'orage, le Nether et l'End comptent comme « nuit ».
+spawn-chance-night: 0.18
+spawn-chance-day: 0.04
+
+# true = uniquement la nuit (et l'orage, le Nether, l'End).
+night-only: false
+
+# Distance horizontale d'apparition, en blocs.
+distance-min: 28.0
+distance-max: 52.0
+
+# En dessous, il comprend qu'on arrive et il disparaît.
+vanish-distance: 14.0
+
+# Au-delà, il abandonne la cible.
+forget-distance: 78.0
+
+# Cône, en degrés, dans lequel le joueur est considéré comme le fixant.
+look-cone-degrees: 8.0
+
+# Ticks de regard continu avant qu'il réagisse. 20 ticks = 1 seconde.
+# Un simple coup d'œil ne le chasse pas.
+look-hold-ticks: 18
+
+# Ticks pendant lesquels il crie, bouche ouverte, avant de partir.
+# 0 = il disparaît dans la même seconde.
+scream-ticks: 10
+
+# Combien de temps il reste si personne ne le remarque.
+lifetime-seconds-min: 18
+lifetime-seconds-max: 45
+
+# Taille. 1.0 est un Enderman normal. Un peu plus grand, la silhouette est fausse.
+scale: 1.22
+
+# Battement sourd, joué depuis l'endroit où il se tient.
+heartbeat: true
+
+# Pause après une rencontre, pour le même joueur. /regard spawn ignore ce délai.
+player-cooldown-seconds: 180
+
+# MiniMessage. Chaîne vide = pas de texte.
+# spawn-actionbar est envoyé à la cible deux secondes après l'apparition.
+spawn-actionbar: ""
+seen-actionbar: "<dark_red>Il vous a vu."
+
+# Écrire dans la console quand il apparaît et quand il part.
+log-spawns: true
+
+# Mondes autorisés pour les apparitions naturelles. Liste vide = tous.
+worlds: []
